@@ -1,0 +1,700 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Monkey Math: Smart Variety</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+:root{--primary:#FF6B6B;--secondary:#4ECDC4;--accent:#FFE66D;--dark:#2C3E50;--jungle:#27AE60;--boss:#9B59B6;}
+*{box-sizing:border-box;touch-action:manipulation;}
+body{margin:0;padding:0;font-family:'Segoe UI',Tahoma,sans-serif;overflow:hidden;
+background:linear-gradient(180deg,#87CEEB 0%,#E0F7FA 60%,#A5D6A7 60%,#81C784 100%);
+height:100vh;width:100vw;user-select:none;-webkit-user-select:none;}
+
+#hud{position:absolute;top:10px;left:0;width:100%;display:flex;justify-content:space-between;
+align-items:center;padding:0 15px;z-index:100;pointer-events:none;}
+.hud-left, .hud-right { display: flex; gap: 8px; pointer-events: auto; }
+.stat-box{background:rgba(255,255,255,0.92);border-radius:20px;padding:7px 13px;
+box-shadow:0 4px 10px rgba(0,0,0,0.1);font-weight:bold;font-size:14px;color:var(--dark);
+display:flex;align-items:center;gap:5px;border:2px solid var(--secondary);}
+.streak-container{display:flex;gap:3px;}
+.streak-dot{width:12px;height:12px;border-radius:50%;background:#ddd;transition:0.3s;}
+.streak-dot.active{background:var(--accent);box-shadow:0 0 10px var(--accent);transform:scale(1.2);}
+
+#pause-btn {
+    background: var(--dark); color: white; border: 2px solid white;
+    width: 45px; height: 45px; border-radius: 50%; font-size: 20px;
+    display: flex; justify-content: center; align-items: center;
+    cursor: pointer; box-shadow: 0 4px 8px rgba(0,0,0,0.3);
+    transition: transform 0.1s;
+}
+#pause-btn:active { transform: scale(0.9); }
+
+#game-area{position:absolute;top:0;left:0;width:100%;height:100%;}
+.parachute{position:absolute;display:flex;flex-direction:column;align-items:center;z-index:10;}
+.parachute.normal{width:130px;height:150px;}
+.parachute.boss{width:190px;height:210px;filter:drop-shadow(0 0 15px var(--boss));}
+.chute-top{background:var(--primary);border-radius:50% 50% 0 0;position:relative;}
+.normal .chute-top{width:100px;height:50px;}
+.boss .chute-top{width:150px;height:75px;background:var(--boss);}
+.chute-top::after{content:'';position:absolute;bottom:-10px;left:10px;right:10px;
+border-left:10px solid transparent;border-right:10px solid transparent;border-bottom:10px solid inherit;}
+.question-box{background:white;border:3px solid var(--dark);border-radius:15px;
+font-weight:800;color:var(--dark);margin-top:5px;box-shadow:0 4px 0 rgba(0,0,0,0.2);
+text-align:center;letter-spacing: 1px; display:flex; align-items:center; justify-content:center; padding: 5px 10px;}
+.normal .question-box{min-width:100px; height: 50px;}
+.boss .question-box{min-width:150px; height: 70px; border-color:var(--boss);color:var(--boss);}
+.monkey-rider{font-size:34px;margin-top:-5px;animation:bounce 1s infinite alternate;}
+@keyframes bounce{from{transform:translateY(0);}to{transform:translateY(-5px);}}
+
+#ground{position:absolute;bottom:0;width:100%;height:35%;
+background:linear-gradient(180deg,#81C784 0%,#4CAF50 20%,#795548 20%,#5D4037 100%);
+display:flex;flex-direction:column;align-items:center;justify-content:flex-end;
+padding-bottom:18px;z-index:20;border-top:5px solid #388E3C;}
+#monkey-container {
+    position: absolute; bottom: 120px; left: 50%; transform: translateX(-50%);
+    font-size: 60px; z-index: 25; transition: transform 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+    filter: drop-shadow(0 5px 5px rgba(0,0,0,0.3));
+}
+#monkey-container.jump { animation: monkeyJump 0.5s ease-in-out; }
+#monkey-container.happy { animation: happyDance 0.6s ease-in-out infinite alternate; }
+@keyframes monkeyJump {
+    0% { transform: translateX(var(--tx)) translateY(0) scale(1); }
+    50% { transform: translateX(var(--tx)) translateY(-120px) scale(1.3); }
+    100% { transform: translateX(var(--tx)) translateY(0) scale(1); }
+}
+@keyframes happyDance {
+    0% { transform: translateX(var(--tx)) translateY(0) rotate(-10deg) scale(1.1); }
+    100% { transform: translateX(var(--tx)) translateY(-10px) rotate(10deg) scale(1.2); }
+}
+#pads{display:flex;gap:12px;justify-content:center;width:100%;padding:0 8px;position:relative;z-index:30;}
+.pad{width:80px;height:80px;background:radial-gradient(circle at 30% 30%,#fff,#e0e0e0);
+border:4px solid var(--dark);border-radius:50%;display:flex;justify-content:center;align-items:center;
+font-size:24px;font-weight:900;color:var(--dark);cursor:pointer;
+box-shadow:0 6px 0 #999,0 10px 10px rgba(0,0,0,0.2);transition:transform 0.1s,box-shadow 0.1s;}
+.pad:active{transform:translateY(6px);box-shadow:0 0 0 #999,0 4px 4px rgba(0,0,0,0.2);}
+.pad.correct{background:radial-gradient(circle at 30% 30%,#fff,#4ECDC4);border-color:#27AE60;}
+.pad.wrong{background:radial-gradient(circle at 30% 30%,#fff,#FF6B6B);border-color:#C0392B;}
+.bullet{position:absolute;width:14px;height:24px;border-radius:50% 50% 50% 50% / 60% 60% 40% 40%;
+background:radial-gradient(circle at 30% 30%,#fff,#FFD700);
+box-shadow:0 0 15px #FFD700, 0 0 25px #FF6B00;z-index:30;transform:translate(-50%,-50%) rotate(-90deg);}
+.choco{position:absolute;font-size:32px;z-index:40;pointer-events:none;animation:chocoFall linear forwards;}
+@keyframes chocoFall{0%{transform:translateY(-40px) rotate(0);opacity:1;}100%{transform:translateY(70vh) rotate(360deg);opacity:0.9;}}
+.firework{position:absolute;width:8px;height:8px;border-radius:50%;pointer-events:none;z-index:60;animation:fireworkExplode 1.2s ease-out forwards;}
+@keyframes fireworkExplode{0%{transform:translate(0,0) scale(1);opacity:1;}100%{transform:translate(var(--tx),var(--ty)) scale(0);opacity:0;}}
+.particle{position:absolute;width:8px;height:8px;border-radius:50%;pointer-events:none;z-index:50;animation:explode 0.6s ease-out forwards;}
+@keyframes explode{0%{transform:translate(0,0) scale(1);opacity:1;}100%{transform:translate(var(--tx),var(--ty)) scale(0);opacity:0;}}
+
+.levelup-text {
+    position: absolute; top: 40%; left: 50%; transform: translate(-50%, -50%);
+    font-size: 42px; font-weight: 900; color: #FFD700;
+    text-shadow: 3px 3px 0 #000, -1px -1px 0 #000; z-index: 200; pointer-events: none;
+    text-align: center; line-height: 1.2;
+    animation: floatUp 1.5s ease-out forwards;
+}
+@keyframes floatUp {
+    0% { transform: translate(-50%, -50%) scale(0.5); opacity: 0; }
+    20% { transform: translate(-50%, -60%) scale(1.2); opacity: 1; }
+    100% { transform: translate(-50%, -100%) scale(1); opacity: 0; }
+}
+
+.boss-warning{position:absolute;top:40%;left:50%;transform:translate(-50%,-50%);font-size:40px;font-weight:900;
+color:var(--boss);text-shadow:3px 3px 0 #fff;z-index:100;display:none;animation:popIn 1s forwards;}
+
+.overlay{position:absolute;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.85);
+backdrop-filter:blur(5px);display:flex;flex-direction:column;justify-content:center;align-items:center;
+z-index:1000;color:white;text-align:center;padding:20px;overflow:auto;}
+.overlay h1{font-size:36px;margin:0 0 8px;color:var(--accent);text-shadow:3px 3px 0 var(--dark);}
+.overlay p{font-size:16px;margin:0 0 18px;max-width:420px;line-height:1.5;}
+.btn{padding:14px 38px;font-size:20px;font-weight:bold;background:var(--jungle);color:white;
+border:none;border-radius:50px;cursor:pointer;box-shadow:0 6px 0 #1E8449,0 10px 20px rgba(0,0,0,0.3);
+transition:0.1s;text-transform:uppercase;letter-spacing:1px;margin:8px;}
+.btn:active{transform:translateY(6px);box-shadow:0 0 0 #1E8449;}
+.btn.small{padding:10px 22px;font-size:15px;box-shadow:0 4px 0 #1E8449,0 6px 12px rgba(0,0,0,0.3);}
+.btn.small:active{transform:translateY(4px);box-shadow:0 0 0 #1E8449;}
+.btn.whatsapp{background:#25D366;box-shadow:0 6px 0 #128C7E;}
+.btn.resume{background:var(--accent);color:var(--dark);box-shadow:0 6px 0 #D4AC0D;}
+.btn.board{background:#8E44AD;box-shadow:0 6px 0 #6C3483;}
+.btn.excel{background:#217346;box-shadow:0 6px 0 #185A34;}
+.btn.back{background:var(--secondary);box-shadow:0 6px 0 #2E9E96;}
+.input-box{padding:12px 18px;font-size:18px;border-radius:30px;border:3px solid var(--secondary);
+text-align:center;margin:10px 0;outline:none;width:220px;text-transform:uppercase;}
+.name-box{text-transform:none;width:260px;font-weight:bold;color:var(--dark);}
+.report-card{background:rgba(255,255,255,0.1);border:2px solid var(--accent);border-radius:18px;
+padding:15px;margin:10px 0;width:320px;max-width:90%;text-align:left;}
+.report-row{display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid rgba(255,255,255,0.15);font-size:16px;}
+.report-row:last-child{border-bottom:none;}
+.lb-card{background:rgba(255,255,255,0.1);border:2px solid var(--accent);border-radius:18px;
+padding:12px;margin:10px 0;width:520px;max-width:95%;}
+.lb-table{width:100%;border-collapse:collapse;font-size:16px;}
+.lb-table th{color:var(--accent);padding:8px 6px;border-bottom:2px solid var(--accent);text-align:left;}
+.lb-table td{padding:8px 6px;border-bottom:1px solid rgba(255,255,255,0.15);text-align:left;}
+.lb-table td.num, .lb-table th.num{text-align:right;}
+.lb-table tr.me td{background:rgba(255,230,109,0.25);font-weight:bold;}
+.lb-actions{display:flex;flex-wrap:wrap;justify-content:center;}
+@keyframes popIn{0%{transform:scale(0);opacity:0;}50%{transform:scale(1.2);opacity:1;}100%{transform:scale(1);opacity:1;}}
+body.fever { animation: feverPulse 1s infinite alternate; }
+@keyframes feverPulse { from { filter: hue-rotate(0deg); } to { filter: hue-rotate(20deg) brightness(1.1); } }
+</style>
+</head>
+<body>
+
+<div id="hud">
+    <div class="hud-left">
+        <div class="stat-box">🏆 <span id="score">0</span></div>
+        <div class="stat-box">🚀 Lv <span id="level">1</span></div>
+        <div class="stat-box">🔥 <div class="streak-container"><div class="streak-dot" id="d1"></div><div class="streak-dot" id="d2"></div><div class="streak-dot" id="d3"></div></div></div>
+        <div class="stat-box">❤️ <span id="lives">3</span></div>
+    </div>
+    <div class="hud-right">
+        <div id="pause-btn" onclick="togglePause()">⏸️</div>
+    </div>
+</div>
+
+<div id="game-area"></div>
+<div id="ground">
+    <div id="monkey-container">🐒</div>
+    <div id="pads"></div>
+</div>
+
+<div class="boss-warning" id="boss-warning">👹 BOSS BATTLE! 👹</div>
+
+<div id="pause-screen" class="overlay" style="display:none;">
+    <h1>⏸️ Game Paused</h1>
+    <p>Take a break! The monkey is waiting for you.</p>
+    <button class="btn resume" onclick="togglePause()">▶️ RESUME GAME</button>
+</div>
+
+<div id="start-screen" class="overlay">
+    <h1>🐒 Monkey Math: Smart Variety 🧮</h1>
+    <p>Level 2: 3-Number Chains (2+3+4)<br>Level 3: 4-Number Chains (5+6+7+6)<br>Level 4+: 5-Number Chains (1+2+3+4+5), Multiplication Chains (3×2×3) and 4 Operations (12+3×4-20÷5)<br><i>Level 5+ requires the Book Code!</i></p>
+    <input class="input-box name-box" id="player-name" placeholder="Enter your name" maxlength="12">
+    <br>
+    <button class="btn" onclick="startGame()">START GAME</button>
+    <br>
+    <button class="btn board" onclick="showLeaderboard('start-screen')">🏆 LEADERBOARD</button>
+</div>
+
+<div id="unlock-screen" class="overlay" style="display:none;">
+    <h1>🔒 Level 5 Locked!</h1>
+    <p>To unlock Multiplication, Division, and Boss Battles, enter the Secret Code from your <b>Monkey Math Book</b>!</p>
+    <input class="input-box" id="book-code" placeholder="ENTER CODE" maxlength="12">
+    <button class="btn" onclick="checkCode()">UNLOCK</button>
+    <p style="font-size:12px;opacity:0.7;margin-top:20px;">(Hint for testing: MONKEY2026)</p>
+</div>
+
+<div id="game-over-screen" class="overlay" style="display:none;">
+    <h1>💥 Game Over!</h1>
+    <div class="report-card">
+        <h3 style="margin:0 0 10px;color:var(--accent);text-align:center;">📊 PARENT REPORT CARD</h3>
+        <div class="report-row"><span>👤 Player:</span><span id="rep-name">-</span></div>
+        <div class="report-row"><span>🏆 Final Score:</span><span id="rep-score">0</span></div>
+        <div class="report-row"><span>🚀 Level Reached:</span><span id="rep-level">1</span></div>
+        <div class="report-row"><span>🎯 Accuracy:</span><span id="rep-acc">0%</span></div>
+        <div class="report-row"><span>⚡ Questions Solved:</span><span id="rep-q">0</span></div>
+        <div class="report-row"><span>🧠 Best Skill:</span><span id="rep-best">-</span></div>
+        <div class="report-row"><span>🥇 Leaderboard Rank:</span><span id="rep-rank">-</span></div>
+    </div>
+    <button class="btn whatsapp" onclick="shareWhatsApp()">📲 Share on WhatsApp</button>
+    <button class="btn board" onclick="showLeaderboard('game-over-screen')">🏆 LEADERBOARD</button>
+    <button class="btn" onclick="startGame()">PLAY AGAIN</button>
+    <button class="btn board" onclick="addNextPlayer()">👥 ADD NEXT PLAYER</button>
+</div>
+
+<div id="leaderboard-screen" class="overlay" style="display:none;">
+    <h1>🏆 Leaderboard</h1>
+    <p>Top scores from this session</p>
+    <div class="lb-card">
+        <div id="lb-body"></div>
+    </div>
+    <div class="lb-actions">
+        <button class="btn excel" onclick="downloadExcel()">📥 DOWNLOAD EXCEL</button>
+        <button class="btn board" onclick="addNextPlayer()">👥 ADD NEXT PLAYER</button>
+        <button class="btn back" onclick="hideLeaderboard()">⬅️ BACK</button>
+    </div>
+</div>
+
+<script>
+const config={baseFallSpeed:0.8,speedPerLevel:0.15,padCount:3,flightTime:350,unlockCode:'MONKEY2026'};
+let state={score:0,level:1,streak:0,lives:3,isPlaying:false,isUnlocked:false,isFever:false,activeEntity:null,animationId:null,locked:false,
+stats:{total:0,correct:0,ops:{add:0,sub:0,mul:0,div:0,chain:0}}, askedQuestions: new Set(), lastAnswer: null, lastOptions: []};
+let isPaused = false;
+
+/* ===== PLAYER & LEADERBOARD (kept in memory for this session) ===== */
+let playerName = 'Player';
+let leaderboard = []; // { name, score, level, acc, date }
+let lastGameEntry = null;
+let leaderboardReturnScreen = 'start-screen';
+
+const els={area:document.getElementById('game-area'),pads:document.getElementById('pads'),
+monkey:document.getElementById('monkey-container'),score:document.getElementById('score'),
+level:document.getElementById('level'),lives:document.getElementById('lives'),
+dots:[document.getElementById('d1'),document.getElementById('d2'),document.getElementById('d3')],
+bossWarning:document.getElementById('boss-warning')};
+function rand(m,mx){return Math.floor(Math.random()*(mx-m+1))+m;}
+
+function speak(text){
+    if('speechSynthesis' in window){
+        window.speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(text);
+        u.rate = 1.1; u.pitch = 1.1; u.volume = 1.0;
+        window.speechSynthesis.speak(u);
+    }
+}
+
+function togglePause() {
+    if (!state.isPlaying) return;
+    isPaused = !isPaused;
+    if (isPaused) {
+        document.getElementById('pause-screen').style.display = 'flex';
+        document.getElementById('pause-btn').innerText = '▶️';
+        window.speechSynthesis.cancel();
+    } else {
+        document.getElementById('pause-screen').style.display = 'none';
+        document.getElementById('pause-btn').innerText = '⏸️';
+    }
+}
+
+/* ===== HIGH-LEVEL QUESTIONS (5-number chains, multiplication chains, 4 operations) ===== */
+function makeAdvanced(){
+    const t = rand(0,2);
+    if (t === 0){
+        // 5-number addition chain, e.g. 1+2+3+4+5
+        let nums = [rand(1,9),rand(1,9),rand(1,9),rand(1,9),rand(1,9)];
+        return { q: nums.join('+'), ans: nums.reduce((s,n)=>s+n,0), type: 'chain' };
+    }
+    if (t === 1){
+        // Multiplication chain, e.g. 3×2×3
+        let nums = [rand(2,9),rand(2,9),rand(2,9)];
+        return { q: nums.join('×'), ans: nums[0]*nums[1]*nums[2], type: 'mul' };
+    }
+    // Four operations mixed, e.g. 12+3×4-20÷5 (division always exact)
+    let a = rand(10,30), b = rand(2,9), c = rand(2,9), e = rand(2,9), k = rand(2,9);
+    let d = e * k;
+    return { q: `${a}+${b}×${c}-${d}÷${e}`, ans: a + b*c - k, type: 'chain' };
+}
+
+/* ===== SMART VARIETY ENGINE (NO REPEATS) ===== */
+function getNextQuestion() {
+    let q = "", ans = 0, type = "add", options = [];
+    let attempts = 0;
+    let isRepeat = true;
+
+    while (isRepeat && attempts < 50) {
+        let lvl = state.level;
+        let useAdv = (lvl>=5 && Math.random()<0.6) || (lvl===4 && Math.random()<0.4);
+        if(useAdv){ ({q,ans,type}=makeAdvanced()); }
+        else if(lvl===1){
+            if(Math.random()>0.5){let a=rand(10,50),b=rand(10,50);ans=a+b;q=`${a}+${b}`;type="add";}
+            else{let a=rand(30,80),b=rand(10,29);ans=a-b;q=`${a}-${b}`;type="sub";}
+        }
+        else if(lvl===2){
+            let a=rand(1,9), b=rand(1,9), c=rand(1,9);
+            if(Math.random()>0.5) a = rand(10,20);
+            ans = a+b+c; q = `${a}+${b}+${c}`; type="chain";
+        }
+        else if(lvl===3){
+            let a=rand(1,9), b=rand(1,9), c=rand(1,9), d=rand(1,9);
+            if(Math.random()>0.5) { a=rand(10,20); b=rand(10,20); }
+            ans = a+b+c+d; q = `${a}+${b}+${c}+${d}`; type="chain";
+        }
+        else if(lvl===4){
+            if(Math.random()>0.5){
+                let a=rand(50,100), b=rand(10,30), c=rand(10,20);
+                ans = a-b-c; q=`${a}-${b}-${c}`; type="chain";
+            } else {
+                let a=rand(100,500), b=rand(100,400);
+                ans = a+b; q=`${a}+${b}`; type="add";
+            }
+        }
+        else {
+            let t=rand(0,4);
+            if(t===0){let a=rand(11,25),b=rand(2,9);ans=a*b;q=`${a}×${b}`;type="mul";}
+            else if(t===1){let b=rand(2,12),ans2=rand(12,50),a=b*ans2;ans=ans2;q=`${a}÷${b}`;type="div";}
+            else if(t===2){let a=rand(100,500),b=rand(10,50),c=rand(10,50);ans=a+b-c;q=`${a}+${b}-${c}`;type="chain";}
+            else if(t===3){let a=rand(1000,5000),b=rand(10,50);ans=a*b;q=`${a}÷${b}`;type="div";}
+            else{let a=rand(12,99),b=rand(12,99),c=rand(100,500);ans=a*b+c;q=`${a}×${b}+${c}`;type="chain";}
+        }
+
+        let dis = getDistractors(ans);
+        options = [ans, ...dis].sort(() => Math.random() - 0.5);
+
+        let qRepeat = state.askedQuestions.has(q);
+        let ansRepeat = ans === state.lastAnswer;
+        let optsRepeat = JSON.stringify(options) === JSON.stringify(state.lastOptions);
+
+        isRepeat = qRepeat || ansRepeat || optsRepeat;
+        attempts++;
+    }
+
+    state.askedQuestions.add(q);
+    state.lastAnswer = ans;
+    state.lastOptions = options;
+
+    if(state.askedQuestions.size > 150) state.askedQuestions.clear();
+
+    return { q, ans, options, type };
+}
+
+function getDistractors(correct){
+    const set=new Set();
+    let offsets = [-10, -1, 1, 10, -2, 2];
+    let guard=0;
+    while(set.size<config.padCount-1 && guard<50){
+        guard++;
+        let off = offsets[rand(0, offsets.length-1)];
+        if(correct < 100) off = rand(-5,5) || 1;
+        let v = correct + off;
+        if(v>0 && v!==correct) set.add(v);
+    }
+    let arr=Array.from(set);
+    while(arr.length<config.padCount-1) arr.push(correct + arr.length*10 + 1);
+    return arr;
+}
+
+function startGame(){
+    // Read the name typed on the start screen (keeps the last name on Play Again)
+    const nameInput = document.getElementById('player-name');
+    const typed = nameInput ? nameInput.value.trim() : '';
+    if (typed) playerName = typed.slice(0, 12);
+    if (!playerName) playerName = 'Player ' + (leaderboard.length + 1);
+
+    state={score:0,level:1,streak:0,lives:3,isPlaying:true,isUnlocked:state.isUnlocked,isFever:false,activeEntity:null,animationId:null,locked:false,
+    stats:{total:0,correct:0,ops:{add:0,sub:0,mul:0,div:0,chain:0}}, askedQuestions: new Set(), lastAnswer: null, lastOptions: []};
+    isPaused = false;
+    lastGameEntry = null;
+    document.getElementById('start-screen').style.display='none';
+    document.getElementById('game-over-screen').style.display='none';
+    document.getElementById('pause-screen').style.display='none';
+    document.getElementById('leaderboard-screen').style.display='none';
+    document.getElementById('pause-btn').innerText = '⏸️';
+    document.body.classList.remove('fever');updateHUD();spawnEntity();gameLoop();
+}
+
+function spawnEntity(){
+    els.area.innerHTML='';els.pads.innerHTML='';state.locked=false;
+    els.monkey.style.setProperty('--tx','0px');els.monkey.innerText='🐒';els.monkey.classList.remove('happy');
+
+    let isBoss = state.isUnlocked && state.level > 1 && state.level % 5 === 0;
+    if(isBoss){
+        els.bossWarning.style.display='block';speak("Boss Battle!");
+        setTimeout(()=>els.bossWarning.style.display='none',1500);
+    }
+
+    const math = getNextQuestion();
+    const options = math.options;
+
+    const p=document.createElement('div');
+    p.className=`parachute ${isBoss?'boss':'normal'}`;
+    p.innerHTML=`<div class="chute-top"></div><div class="question-box">${math.q}</div><div class="monkey-rider">${isBoss?'👹':'🪂'}</div>`;
+    p.style.left=`${rand(10,65)}%`;p.style.top='-160px';els.area.appendChild(p);
+
+    const qBox = p.querySelector('.question-box');
+    if(math.q.length > 12) qBox.style.fontSize = isBoss ? '22px' : '16px';
+    else if(math.q.length > 8) qBox.style.fontSize = isBoss ? '26px' : '20px';
+    else qBox.style.fontSize = isBoss ? '32px' : '26px';
+
+    let speed = config.baseFallSpeed + ((state.level-1)*config.speedPerLevel);
+    if(isBoss) speed *= 0.7;
+
+    state.activeEntity={el:p,y:-160,target:math.ans,type:math.type,speed:speed,isBoss:isBoss};
+
+    options.forEach(opt=>{const pad=document.createElement('div');pad.className='pad';pad.innerText=opt;
+    pad.onclick=()=>handleJump(opt,pad);els.pads.appendChild(pad);});
+}
+
+function gameLoop(){
+    if(!state.isPlaying) return;
+    if(isPaused) { state.animationId = requestAnimationFrame(gameLoop); return; }
+
+    const e=state.activeEntity;
+    if(e&&!state.locked){
+        e.y+=e.speed;e.el.style.top=`${e.y}px`;
+        if(e.y>window.innerHeight*0.62)crash(e.el);
+    }
+    state.animationId=requestAnimationFrame(gameLoop);
+}
+
+function handleJump(val,padEl){
+    if(!state.isPlaying || isPaused || state.locked || !state.activeEntity) return;
+    state.locked=true;const e=state.activeEntity;
+
+    const padRect=padEl.getBoundingClientRect();const monkeyRect=els.monkey.getBoundingClientRect();
+    const jumpDist=padRect.left+(padRect.width/2)-(monkeyRect.left+monkeyRect.width/2);
+    els.monkey.style.setProperty('--tx',`${jumpDist}px`);els.monkey.classList.add('jump');
+    setTimeout(()=>els.monkey.classList.remove('jump'),500);
+
+    const pr=e.el.getBoundingClientRect();const tx=pr.left+pr.width/2;const ty=pr.top+pr.height/2;
+    const cr=els.monkey.getBoundingClientRect();const sx=cr.left+cr.width/2;const sy=cr.top;
+    const bullet=document.createElement('div');bullet.className='bullet';
+    bullet.style.left=sx+'px';bullet.style.top=sy+'px';document.body.appendChild(bullet);
+    const start=performance.now();
+    function fly(now){const t=Math.min((now-start)/config.flightTime,1);
+    bullet.style.left=(sx+(tx-sx)*t)+'px';bullet.style.top=(sy+(ty-sy)*t)+'px';
+    if(t<1)requestAnimationFrame(fly);else{bullet.remove();resolve(val,padEl,pr);}}
+    requestAnimationFrame(fly);
+}
+
+function resolve(val,padEl,pr){
+    const e=state.activeEntity;if(!e)return;
+    state.stats.total++;
+    if(val===e.target){
+        padEl.classList.add('correct');state.stats.correct++;state.stats.ops[e.type]++;
+        createParticles(pr.left+pr.width/2,pr.top+pr.height/2,'#FFE66D');
+        createFireworks(window.innerWidth/2,window.innerHeight*0.15);
+        rainChocolates();
+        els.monkey.innerText='🥳';els.monkey.classList.add('happy');
+        speak(["Correct!","Awesome!","Genius!","Yes!"][rand(0,3)]);
+
+        e.el.style.transition='all 0.5s ease-in-out';
+        e.el.style.top=(window.innerHeight*0.55)+'px';
+        e.el.style.left=`${padEl.getBoundingClientRect().left+(padEl.getBoundingClientRect().width/2)-(e.isBoss?95:65)}px`;
+        e.el.querySelector('.monkey-rider').innerText='🎉';
+
+        let pts = (10*state.level)*(state.isFever?2:1);
+        if(e.isBoss) pts *= 5;
+        state.score+=pts;state.streak++;
+        if(navigator.vibrate)navigator.vibrate([30,50,30]);updateHUD();checkLevelUp();
+        setTimeout(()=>{if(state.isPlaying && !isPaused)spawnEntity();},1200);
+    }else{
+        padEl.classList.add('wrong');speak("Oops!");
+        setTimeout(()=>crash(e.el),300);
+    }
+}
+
+function crash(el){
+    if(!state.isPlaying)return;state.locked=true;
+    const r=el.getBoundingClientRect();createParticles(r.left+r.width/2,r.top+r.height/2,'#FF6B6B');
+    el.remove();state.lives--;state.streak=0;speak("Oh no!");
+    if(navigator.vibrate)navigator.vibrate([100,50,100]);updateHUD();
+    if(state.lives<=0)gameOver();else setTimeout(()=>{if(state.isPlaying && !isPaused)spawnEntity();},800);
+}
+
+function checkLevelUp(){
+    if(state.streak>=3){
+        state.level++;
+        state.streak=0;
+        state.lives = Math.min(9, state.lives + 1);
+
+        if(state.level >= 5 && !state.isUnlocked){
+            state.isPlaying=false;cancelAnimationFrame(state.animationId);
+            document.getElementById('unlock-screen').style.display='flex';
+            return;
+        }
+
+        state.isFever=true;
+        document.body.classList.add('fever');
+
+        const luText = document.createElement('div');
+        luText.className = 'levelup-text';
+        luText.innerHTML = `LEVEL UP!<br>Lv ${state.level}<br>+1 ❤️`;
+        document.body.appendChild(luText);
+        setTimeout(() => luText.remove(), 1500);
+
+        rainBananas();
+
+        setTimeout(()=>{document.body.classList.remove('fever');state.isFever=false;},2000);
+        updateHUD();
+    }
+}
+
+function checkCode(){
+    const code=document.getElementById('book-code').value.trim().toUpperCase();
+    if(code===config.unlockCode){
+        state.isUnlocked=true;speak("Unlocked! Welcome to the ultimate level!");
+        document.getElementById('unlock-screen').style.display='none';
+        createFireworks(window.innerWidth/2,window.innerHeight/2);
+        setTimeout(()=>startGame(),1000);
+    }else{
+        alert("Wrong code! Check your Monkey Math book!");
+    }
+}
+
+function getAccuracy(){
+    return state.stats.total>0 ? Math.round((state.stats.correct/state.stats.total)*100) : 0;
+}
+
+/* Save this game's result to the leaderboard (once per game) */
+function recordScore(){
+    if (lastGameEntry) return;
+    lastGameEntry = {
+        name: playerName,
+        score: state.score,
+        level: state.level,
+        acc: getAccuracy(),
+        solved: state.stats.correct,
+        date: new Date().toLocaleDateString('en-IN')
+    };
+    leaderboard.push(lastGameEntry);
+    // Highest score first; equal scores keep the earlier player on top
+    leaderboard.sort((a,b) => b.score - a.score);
+}
+
+function gameOver(){
+    state.isPlaying=false;cancelAnimationFrame(state.animationId);
+    recordScore();
+    const rank = leaderboard.indexOf(lastGameEntry) + 1;
+
+    document.getElementById('rep-name').innerText=playerName;
+    document.getElementById('rep-score').innerText=state.score;
+    document.getElementById('rep-level').innerText=state.level;
+    document.getElementById('rep-acc').innerText=getAccuracy()+'%';
+    document.getElementById('rep-q').innerText=state.stats.correct;
+    let best=Object.keys(state.stats.ops).reduce((a,b)=>state.stats.ops[a]>state.stats.ops[b]?a:b,'-');
+    document.getElementById('rep-best').innerText=best.toUpperCase();
+    document.getElementById('rep-rank').innerText='#'+rank+' of '+leaderboard.length;
+    document.getElementById('game-over-screen').style.display='flex';
+    speak("Game Over. Good effort!");
+}
+
+/* ===== ADD NEXT PLAYER (keeps the leaderboard, asks for a new name) ===== */
+function addNextPlayer(){
+    playerName = '';
+    lastGameEntry = null;
+    document.getElementById('player-name').value = '';
+    document.getElementById('leaderboard-screen').style.display='none';
+    document.getElementById('game-over-screen').style.display='none';
+    document.getElementById('start-screen').style.display='flex';
+    document.getElementById('player-name').focus();
+}
+
+/* ===== LEADERBOARD SCREEN ===== */
+function showLeaderboard(fromScreen){
+    leaderboardReturnScreen = fromScreen;
+    document.getElementById(fromScreen).style.display='none';
+    renderLeaderboard();
+    document.getElementById('leaderboard-screen').style.display='flex';
+}
+
+function hideLeaderboard(){
+    document.getElementById('leaderboard-screen').style.display='none';
+    document.getElementById(leaderboardReturnScreen).style.display='flex';
+}
+
+function renderLeaderboard(){
+    const body = document.getElementById('lb-body');
+    body.innerHTML = '';
+    if (leaderboard.length === 0){
+        const p = document.createElement('p');
+        p.style.margin = '10px 0';
+        p.textContent = 'No scores yet. Finish a game to get on the board!';
+        body.appendChild(p);
+        return;
+    }
+    const table = document.createElement('table');
+    table.className = 'lb-table';
+    const medals = ['🥇','🥈','🥉'];
+    const headers = [['#',''],['Name',''],['Score','num'],['Level','num'],['Accuracy','num']];
+    const thead = document.createElement('tr');
+    headers.forEach(([text,cls]) => {
+        const th = document.createElement('th');
+        th.textContent = text;
+        if (cls) th.className = cls;
+        thead.appendChild(th);
+    });
+    table.appendChild(thead);
+
+    leaderboard.slice(0,10).forEach((entry,i) => {
+        const tr = document.createElement('tr');
+        if (entry === lastGameEntry) tr.className = 'me';
+        const cells = [
+            { text: i < 3 ? medals[i] : String(i+1) },
+            { text: entry.name },
+            { text: String(entry.score), cls: 'num' },
+            { text: String(entry.level), cls: 'num' },
+            { text: entry.acc + '%', cls: 'num' }
+        ];
+        cells.forEach(c => {
+            const td = document.createElement('td');
+            td.textContent = c.text;
+            if (c.cls) td.className = c.cls;
+            tr.appendChild(td);
+        });
+        table.appendChild(tr);
+    });
+    body.appendChild(table);
+}
+
+/* ===== EXCEL EXPORT ===== */
+function downloadExcel(){
+    if (leaderboard.length === 0){
+        alert('No scores yet! Play a game first.');
+        return;
+    }
+    const rows = leaderboard.map((e,i) => ({
+        Rank: i + 1,
+        Name: e.name,
+        Score: e.score,
+        Level: e.level,
+        'Accuracy (%)': e.acc,
+        'Questions Solved': e.solved,
+        Date: e.date
+    }));
+
+    if (typeof XLSX !== 'undefined'){
+        const ws = XLSX.utils.json_to_sheet(rows);
+        ws['!cols'] = [{wch:6},{wch:14},{wch:10},{wch:8},{wch:14},{wch:18},{wch:12}];
+        const wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, ws, 'Leaderboard');
+        XLSX.writeFile(wb, 'monkey_math_leaderboard.xlsx');
+    } else {
+        // Fallback if the Excel library could not load: CSV opens in Excel too
+        const headers = Object.keys(rows[0]);
+        const csv = [headers.join(',')].concat(
+            rows.map(r => headers.map(h => `"${String(r[h]).replace(/"/g,'""')}"`).join(','))
+        ).join('\n');
+        const blob = new Blob([csv], {type:'text/csv'});
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = 'monkey_math_leaderboard.csv';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+    }
+}
+
+function shareWhatsApp(){
+    const acc = getAccuracy();
+    const rank = leaderboard.indexOf(lastGameEntry) + 1;
+    let text=`🐒 ${playerName} just scored ${state.score} points and reached Level ${state.level} in Monkey Math! 🧮 Accuracy: ${acc}%. Ranked #${rank} on our leaderboard. Can you beat this?`;
+    window.open(`https://wa.me/?text=${encodeURIComponent(text)}`,'_blank');
+}
+
+function rainBananas(){
+    for(let i=0;i<15;i++){
+        const b=document.createElement('div');
+        b.className='choco';
+        b.innerText='🍌';
+        b.style.left=rand(5,90)+'%';
+        b.style.top='-40px';
+        b.style.animationDuration=(rand(12,20)/10)+'s';
+        b.style.animationDelay=(rand(0,6)/10)+'s';
+        document.body.appendChild(b);
+        setTimeout(()=>b.remove(),3000);
+    }
+}
+
+function createFireworks(x,y){
+    const colors=['#FF0000','#FFD700','#00FF00','#00BFFF','#FF69B4','#FFA500'];
+    for(let i=0;i<40;i++){const f=document.createElement('div');f.className='firework';
+    f.style.left=x+'px';f.style.top=y+'px';f.style.background=colors[rand(0,colors.length-1)];
+    f.style.boxShadow=`0 0 10px ${f.style.background}`;const a=Math.random()*Math.PI*2;const d=rand(60,180);
+    f.style.setProperty('--tx',Math.cos(a)*d+'px');f.style.setProperty('--ty',Math.sin(a)*d+'px');
+    document.body.appendChild(f);setTimeout(()=>f.remove(),1200);}
+}
+function rainChocolates(){for(let i=0;i<10;i++){const c=document.createElement('div');c.className='choco';
+c.innerText='🍫';c.style.left=rand(5,90)+'%';c.style.top='-40px';
+c.style.animationDuration=(rand(12,20)/10)+'s';c.style.animationDelay=(rand(0,6)/10)+'s';
+document.body.appendChild(c);setTimeout(()=>c.remove(),3000);}}
+function createParticles(x,y,color){for(let i=0;i<15;i++){const p=document.createElement('div');
+p.className='particle';p.style.left=x+'px';p.style.top=y+'px';p.style.background=color;
+const a=Math.random()*Math.PI*2;const d=rand(30,80);
+p.style.setProperty('--tx',Math.cos(a)*d+'px');p.style.setProperty('--ty',Math.sin(a)*d+'px');
+document.body.appendChild(p);setTimeout(()=>p.remove(),600);}}
+
+function updateHUD(){els.score.innerText=state.score;els.level.innerText=state.level;
+els.lives.innerText=state.lives;els.dots.forEach((d,i)=>d.classList.toggle('active',i<state.streak));}
+</script>
+</body>
+</html>
